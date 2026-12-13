@@ -1,0 +1,313 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>盒中粒子與諧振子 — 本徵態與疊加態</title>
+<style>
+:root{--bg:#0d1020;--card:#161c33;--ink:#e8ecf8;--mut:#9aa7c7;--acc:#ffb454;--acc2:#4fd1c5;--line:#2a3557}
+*{box-sizing:border-box}
+body{margin:0;font-family:system-ui,-apple-system,"Noto Sans TC","PingFang TC","Microsoft JhengHei",sans-serif;background:var(--bg);color:var(--ink);line-height:1.55}
+header,main,footer{max-width:980px;margin:0 auto;padding:16px}
+h1{font-size:1.55rem;margin:.2em 0}
+.sub{color:var(--mut);margin:.2em 0 0}
+.card{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:16px;margin:14px 0}
+canvas{width:100%;height:auto;display:block;background:#0a0f22;border:1px solid var(--line);border-radius:10px}
+.grid{display:grid;grid-template-columns:1fr;gap:14px}
+@media(min-width:720px){.grid{grid-template-columns:1fr 1fr}}
+label{display:block;font-weight:600;margin:.55em 0 .15em}
+label output{color:var(--acc);font-variant-numeric:tabular-nums}
+input[type=range]{width:100%;accent-color:var(--acc);min-height:32px}
+button{background:#22305a;color:var(--ink);border:1px solid var(--line);border-radius:9px;padding:9px 14px;font-size:1rem;cursor:pointer;margin:4px 4px 4px 0}
+button:hover,button:focus-visible{background:#2c3f74;outline:2px solid var(--acc2)}
+button[aria-pressed="true"]{background:#7a4d12;border-color:var(--acc)}
+table{width:100%;border-collapse:collapse;font-variant-numeric:tabular-nums}
+th,td{text-align:left;padding:6px 4px;border-bottom:1px solid var(--line)}
+td:last-child{text-align:right;color:var(--acc2);font-weight:600}
+.legend{color:var(--mut);font-size:.92rem}
+.sw{display:inline-block;width:14px;height:4px;vertical-align:middle;margin:0 4px 2px 10px}
+footer{color:var(--mut);font-size:.88rem;border-top:1px solid var(--line)}
+code{color:var(--acc)}
+</style>
+</head>
+<body>
+<header>
+<h1>盒中粒子與諧振子 — 本徵態與疊加態</h1>
+<p class="sub">無限深位能井與量子諧振子的本徵態、兩態疊加的時間演化、期望值與不確定性原理。採<strong>自然單位</strong>：ħ = m = 1；位能井寬 L = 10，諧振子 ω = 1（能量單位即 ħω）。</p>
+</header>
+<main>
+<section class="card" aria-label="模擬畫面">
+<div role="group" aria-label="位能型式">
+<button id="modeWell" type="button" aria-pressed="true">無限深位能井</button>
+<button id="modeOsc" type="button" aria-pressed="false">諧振子</button>
+</div>
+<canvas id="cv" width="920" height="400" role="img" aria-label="波函數與機率密度圖"></canvas>
+<p class="legend"><span class="sw" style="background:#4fd1c5"></span>|ψ(x,t)|² 機率密度
+<span class="sw" style="background:#7f8fc9"></span>Re ψ(x,t)
+<span class="sw" style="background:#ffb454"></span>位能 V(x)（井壁／拋物線，示意縮放）</p>
+<canvas id="cvE" width="920" height="220" role="img" aria-label="能階圖"></canvas>
+<p class="legend">能階圖：水平線為 E<sub>n</sub>，亮點標示目前選取的兩個態，點的大小代表其權重。</p>
+<div>
+<button id="playBtn" type="button">⏸ 暫停</button>
+<button id="resetBtn" type="button">↺ 時間歸零</button>
+<button type="button" class="preset" data-n1="1" data-n2="2" data-w="0.5">兩態等權疊加</button>
+<button type="button" class="preset" data-n1="1" data-n2="1" data-w="0">單一本徵態</button>
+<button type="button" class="preset" data-n1="1" data-n2="4" data-w="0.5">遠距能階疊加</button>
+</div>
+</section>
+
+<div class="grid">
+<section class="card" aria-label="控制">
+<h2>控制</h2>
+<label for="n1">第一個態的量子數 n₁ <output id="n1Out"></output></label>
+<input id="n1" type="range" min="1" max="8" step="1" value="1">
+<label for="n2">第二個態的量子數 n₂ <output id="n2Out"></output></label>
+<input id="n2" type="range" min="1" max="8" step="1" value="2">
+<label for="weight">第二個態的權重 |c₂|² <output id="weightOut"></output></label>
+<input id="weight" type="range" min="0" max="1" step="0.05" value="0.5">
+<label for="speed">播放速度 <output id="speedOut"></output></label>
+<input id="speed" type="range" min="0.25" max="3" step="0.25" value="1">
+<p class="legend">ψ(x,t) = c₁ψ<sub>n₁</sub>(x)e<sup>−iE₁t/ħ</sup> + c₂ψ<sub>n₂</sub>(x)e<sup>−iE₂t/ħ</sup>，|c₁|²+|c₂|² = 1。位能井 n 從 1 起算；諧振子 n 從 0 起算（基態 n = 0）。</p>
+</section>
+
+<section class="card" aria-label="讀數">
+<h2>讀數（數值積分）</h2>
+<table>
+<tr><th>時間 t（ħ = 1 單位）</th><td id="rTime">0</td></tr>
+<tr><th>E₁ / E₂</th><td id="rE">–</td></tr>
+<tr><th>能量期望值 ⟨E⟩</th><td id="rEmean">–</td></tr>
+<tr><th>位置期望值 ⟨x⟩</th><td id="rX">–</td></tr>
+<tr><th>動量期望值 ⟨p⟩</th><td id="rP">–</td></tr>
+<tr><th>Δx（位置標準差）</th><td id="rDx">–</td></tr>
+<tr><th>Δp（動量標準差）</th><td id="rDp">–</td></tr>
+<tr><th>Δx·Δp（下限 ħ/2 = 0.5）</th><td id="rProd">–</td></tr>
+<tr><th>拍頻週期 T = 2πħ/|E₂−E₁|</th><td id="rPeriod">–</td></tr>
+</table>
+<p class="legend">單一本徵態的 |ψ|² 不隨時間改變（只有整體相位在轉），⟨x⟩、⟨p⟩ 為常數；疊加態則以拍頻振盪。諧振子基態是最小不確定態：Δx·Δp = ħ/2。</p>
+</section>
+</div>
+
+<section class="card">
+<h2>公式</h2>
+<p><strong>無限深位能井</strong>（0 ≤ x ≤ L，L = 10）：ψ<sub>n</sub>(x) = √(2/L) sin(nπx/L)，E<sub>n</sub> = n²π²ħ²/(2mL²)，n = 1, 2, …。能階間距隨 n 變大；井外 ψ = 0。</p>
+<p><strong>諧振子</strong>（V = ½mω²x²，ħ = m = ω = 1）：E<sub>n</sub> = (n + ½)ħω，n = 0, 1, 2, …，等間距且有零點能 ½ħω；ψ<sub>n</sub>(x) = π<sup>−1/4</sup>(2<sup>n</sup>n!)<sup>−1/2</sup> H<sub>n</sub>(x) e<sup>−x²/2</sup>，H<sub>n</sub> 為物理學家 Hermite 多項式（以遞迴式計算）。波函數在經典轉折點外仍有指數尾巴。</p>
+<p>期望值與不確定度皆由格點數值積分即時算出：⟨x⟩ = ∫x|ψ|²dx，⟨p⟩ = ∫ψ*(−iħ dψ/dx)dx，⟨p²⟩ = ħ²∫|dψ/dx|²dx（分部積分），Δx = √(⟨x²⟩−⟨x⟩²)，Δp 同理。</p>
+</section>
+</main>
+<footer>
+<p>免責聲明：本頁為教育用途的互動模擬，採自然單位（ħ = m = 1；位能井 L = 10、諧振子 ω = 1），期望值以有限格點數值積分近似，結果僅供教學理解。所有計算皆在本機瀏覽器內完成，不蒐集任何資料。</p>
+</footer>
+
+<script>
+"use strict";
+/* ---------- core physics (pure, testable) ---------- */
+var L=10, OMEGA=1; /* hbar = m = 1 */
+function energy(mode,n){
+  if(mode==="osc")return (n+0.5)*OMEGA;
+  return n*n*Math.PI*Math.PI/(2*L*L);
+}
+function hermite(n,x){ /* physicists' H_n by recurrence */
+  if(n===0)return 1;
+  var h0=1,h1=2*x;
+  for(var k=1;k<n;k++){var h2=2*x*h1-2*k*h0;h0=h1;h1=h2;}
+  return h1;
+}
+function factorial(n){var f=1;for(var i=2;i<=n;i++)f*=i;return f;}
+function psiEigen(mode,n,x){ /* real-valued eigenfunction */
+  if(mode==="osc"){
+    var norm=Math.pow(Math.PI,-0.25)/Math.sqrt(Math.pow(2,n)*factorial(n));
+    return norm*hermite(n,x)*Math.exp(-x*x/2);
+  }
+  if(x<0||x>L)return 0;
+  return Math.sqrt(2/L)*Math.sin(n*Math.PI*x/L);
+}
+function domain(mode){return mode==="osc"?[-6,6]:[0,L];}
+function potential(mode,x){
+  if(mode==="osc")return 0.5*OMEGA*OMEGA*x*x;
+  return (x<0||x>L)?Infinity:0;
+}
+/* Superposition psi(x,t)=c1 psi1 e^{-iE1 t}+c2 psi2 e^{-iE2 t} (hbar=1).
+   weight = |c2|^2. Returns grid arrays + expectation values. */
+function wavefunction(mode,n1,n2,weight,t,points){
+  var dom=domain(mode),xmin=dom[0],xmax=dom[1];
+  var N=points||801,dx=(xmax-xmin)/(N-1);
+  var c1=Math.sqrt(1-weight),c2=Math.sqrt(weight);
+  var E1=energy(mode,n1),E2=energy(mode,n2);
+  var ph1=-E1*t,ph2=-E2*t;
+  var xs=new Float64Array(N),re=new Float64Array(N),im=new Float64Array(N);
+  for(var i=0;i<N;i++){var x=xmin+i*dx;xs[i]=x;
+    var a=c1*psiEigen(mode,n1,x),b=c2*psiEigen(mode,n2,x);
+    re[i]=a*Math.cos(ph1)+b*Math.cos(ph2);
+    im[i]=a*Math.sin(ph1)+b*Math.sin(ph2);}
+  /* expectations by trapezoidal-ish (uniform dx) sums; endpoints ~0 */
+  var norm=0,mx=0,mx2=0,mp=0,mp2=0;
+  for(i=0;i<N;i++){var p=(re[i]*re[i]+im[i]*im[i])*dx;
+    norm+=p;mx+=xs[i]*p;mx2+=xs[i]*xs[i]*p;}
+  for(i=0;i<N;i++){
+    var iL=Math.max(0,i-1),iR=Math.min(N-1,i+1),h=xs[iR]-xs[iL];
+    var dRe=(re[iR]-re[iL])/h,dIm=(im[iR]-im[iL])/h;
+    /* psi* (-i dpsi/dx): real part = re*dIm - im*dRe ... check:
+       (re-i im)(-i)(dRe+i dIm)= (re-i im)(dIm - i dRe)
+       real = re*dIm - im*dRe */
+    mp+=(re[i]*dIm-im[i]*dRe)*dx;
+    mp2+=(dRe*dRe+dIm*dIm)*dx;
+  }
+  var dxStd=Math.sqrt(Math.max(0,mx2-mx*mx));
+  var dpStd=Math.sqrt(Math.max(0,mp2-mp*mp));
+  return {xs:xs,re:re,im:im,dx:dx,norm:norm,meanX:mx,meanP:mp,
+    meanX2:mx2,meanP2:mp2,deltaX:dxStd,deltaP:dpStd,
+    uncertainty:dxStd*dpStd,E1:E1,E2:E2,
+    meanE:(1-weight)*E1+weight*E2,
+    period:(E1===E2)?Infinity:2*Math.PI/Math.abs(E2-E1)};
+}
+
+/* ---------- UI ---------- */
+var state={mode:"well",n1:1,n2:2,weight:0.5,speed:1,t:0,playing:true};
+var $=function(id){return document.getElementById(id);};
+var cv=$("cv"),ctx=cv&&cv.getContext?cv.getContext("2d"):null;
+var cvE=$("cvE"),ctxE=cvE&&cvE.getContext?cvE.getContext("2d"):null;
+function fmt(x,d){return isFinite(x)?x.toFixed(d==null?3:d):"∞（無拍頻）";}
+function nRange(){return state.mode==="osc"?[0,7]:[1,8];}
+function syncLabels(){
+  $("n1Out").textContent="= "+state.n1;$("n2Out").textContent="= "+state.n2;
+  $("weightOut").textContent="= "+fmt(state.weight,2);
+  $("speedOut").textContent="= "+fmt(state.speed,2)+"×";
+  $("modeWell").setAttribute("aria-pressed",state.mode==="well"?"true":"false");
+  $("modeOsc").setAttribute("aria-pressed",state.mode==="osc"?"true":"false");
+}
+function setMode(mode){
+  state.mode=(mode==="osc")?"osc":"well";
+  var r=nRange();
+  state.n1=Math.min(r[1],Math.max(r[0],state.n1));
+  state.n2=Math.min(r[1],Math.max(r[0],state.n2));
+  ["n1","n2"].forEach(function(id){var el=$(id);el.min=r[0];el.max=r[1];});
+  $("n1").value=state.n1;$("n2").value=state.n2;
+  syncLabels();render();
+}
+function setParams(p){
+  if(p.n1!=null)state.n1=Math.round(p.n1);
+  if(p.n2!=null)state.n2=Math.round(p.n2);
+  if(p.weight!=null)state.weight=Math.min(1,Math.max(0,p.weight));
+  var r=nRange();
+  state.n1=Math.min(r[1],Math.max(r[0],state.n1));
+  state.n2=Math.min(r[1],Math.max(r[0],state.n2));
+  $("n1").value=state.n1;$("n2").value=state.n2;$("weight").value=state.weight;
+  syncLabels();render();
+}
+function render(){
+  var w=wavefunction(state.mode,state.n1,state.n2,state.weight,state.t,401);
+  $("rTime").textContent=fmt(state.t,2);
+  $("rE").textContent=fmt(w.E1,3)+" / "+fmt(w.E2,3);
+  $("rEmean").textContent=fmt(w.meanE,3);
+  $("rX").textContent=fmt(w.meanX,3);
+  $("rP").textContent=fmt(w.meanP,3);
+  $("rDx").textContent=fmt(w.deltaX,3);
+  $("rDp").textContent=fmt(w.deltaP,3);
+  $("rProd").textContent=fmt(w.uncertainty,3);
+  $("rPeriod").textContent=fmt(w.period,2);
+  drawWave(w);drawLevels();
+}
+function drawWave(w){
+  if(!ctx)return;
+  var W=cv.width,H=cv.height,padL=40,padR=14,padT=16,padB=32;
+  var plotW=W-padL-padR,plotH=H-padT-padB,baseY=padT+plotH;
+  var dom=domain(state.mode);
+  var xToPx=function(x){return padL+(x-dom[0])/(dom[1]-dom[0])*plotW;};
+  ctx.clearRect(0,0,W,H);
+  ctx.strokeStyle="#2a3557";ctx.fillStyle="#9aa7c7";ctx.font="12px system-ui";
+  ctx.beginPath();ctx.moveTo(padL,baseY);ctx.lineTo(W-padR,baseY);ctx.stroke();
+  var step=state.mode==="osc"?2:2;
+  for(var gx=Math.ceil(dom[0]);gx<=dom[1];gx+=step){
+    ctx.fillText(String(gx),xToPx(gx)-4,H-12);}
+  ctx.fillText("x",W-24,H-12);
+  /* potential (schematic scale) */
+  ctx.strokeStyle="#ffb454";ctx.lineWidth=2;ctx.beginPath();
+  if(state.mode==="osc"){
+    for(var i=0;i<=120;i++){var x=dom[0]+(dom[1]-dom[0])*i/120;
+      var y=baseY-Math.min(potential("osc",x),9)/9*plotH;
+      if(i===0)ctx.moveTo(xToPx(x),y);else ctx.lineTo(xToPx(x),y);}
+  }else{
+    ctx.moveTo(xToPx(0),padT);ctx.lineTo(xToPx(0),baseY);
+    ctx.lineTo(xToPx(L),baseY);ctx.lineTo(xToPx(L),padT);
+  }
+  ctx.stroke();
+  /* density */
+  var dMax=0;for(i=0;i<w.xs.length;i++){var d=w.re[i]*w.re[i]+w.im[i]*w.im[i];if(d>dMax)dMax=d;}
+  dMax=Math.max(dMax,0.05);
+  ctx.beginPath();ctx.moveTo(xToPx(w.xs[0]),baseY);
+  for(i=0;i<w.xs.length;i++){d=w.re[i]*w.re[i]+w.im[i]*w.im[i];
+    ctx.lineTo(xToPx(w.xs[i]),baseY-d/dMax*plotH*0.92);}
+  ctx.lineTo(xToPx(w.xs[w.xs.length-1]),baseY);ctx.closePath();
+  ctx.fillStyle="rgba(79,209,197,.30)";ctx.fill();
+  ctx.strokeStyle="#4fd1c5";ctx.lineWidth=2;ctx.stroke();
+  /* Re psi */
+  var aMax=Math.sqrt(dMax);
+  ctx.strokeStyle="rgba(127,143,201,.85)";ctx.lineWidth=1.5;ctx.beginPath();
+  for(i=0;i<w.xs.length;i++){var py=baseY-plotH*0.45-w.re[i]/aMax*plotH*0.4;
+    if(i===0)ctx.moveTo(xToPx(w.xs[i]),py);else ctx.lineTo(xToPx(w.xs[i]),py);}
+  ctx.stroke();
+  /* <x> marker */
+  ctx.strokeStyle="#e8ecf8";ctx.setLineDash([4,4]);ctx.beginPath();
+  ctx.moveTo(xToPx(w.meanX),padT);ctx.lineTo(xToPx(w.meanX),baseY);ctx.stroke();
+  ctx.setLineDash([]);ctx.fillStyle="#e8ecf8";ctx.fillText("⟨x⟩",xToPx(w.meanX)+4,padT+12);
+}
+function drawLevels(){
+  if(!ctxE)return;
+  var W=cvE.width,H=cvE.height,padL=56,padR=30,padT=14,padB=26;
+  var r=nRange(),levels=[];
+  for(var n=r[0];n<=r[1];n++)levels.push({n:n,E:energy(state.mode,n)});
+  var eMax=levels[levels.length-1].E*1.08;
+  var yOf=function(E){return padT+(1-E/eMax)*(H-padT-padB);};
+  ctxE.clearRect(0,0,W,H);
+  ctxE.font="12px system-ui";
+  levels.forEach(function(lv){
+    var sel=(lv.n===state.n1||lv.n===state.n2);
+    ctxE.strokeStyle=sel?"#4fd1c5":"#3a4670";ctxE.lineWidth=sel?3:1.5;
+    ctxE.beginPath();ctxE.moveTo(padL,yOf(lv.E));ctxE.lineTo(W-padR-70,yOf(lv.E));ctxE.stroke();
+    ctxE.fillStyle="#9aa7c7";
+    ctxE.fillText("n="+lv.n,10,yOf(lv.E)+4);
+    ctxE.fillText("E="+lv.E.toFixed(2),W-padR-62,yOf(lv.E)+4);
+  });
+  [[state.n1,1-state.weight],[state.n2,state.weight]].forEach(function(pair,idx){
+    var E=energy(state.mode,pair[0]);
+    ctxE.fillStyle=idx===0?"#ffb454":"#ff7eb6";
+    ctxE.beginPath();
+    ctxE.arc(padL+120+idx*90,yOf(E),4+9*Math.sqrt(pair[1]),0,2*Math.PI);
+    ctxE.fill();
+  });
+  ctxE.fillStyle="#9aa7c7";
+  ctxE.fillText(state.mode==="osc"?"E_n=(n+½)ħω，等間距":"E_n ∝ n²，間距漸增",padL,H-8);
+}
+function advance(dt){
+  if(!state.playing)return;
+  state.t+=(dt==null?0.03:dt)*state.speed;render();
+}
+var lastTs=0;
+function loop(ts){
+  if(state.playing&&ts-lastTs>33){advance(0.045);lastTs=ts;}
+  requestAnimationFrame(loop);
+}
+$("modeWell").addEventListener("click",function(){setMode("well");});
+$("modeOsc").addEventListener("click",function(){setMode("osc");});
+$("n1").addEventListener("input",function(e){setParams({n1:+e.target.value});});
+$("n2").addEventListener("input",function(e){setParams({n2:+e.target.value});});
+$("weight").addEventListener("input",function(e){setParams({weight:+e.target.value});});
+$("speed").addEventListener("input",function(e){state.speed=+e.target.value;syncLabels();});
+$("playBtn").addEventListener("click",function(){
+  state.playing=!state.playing;this.textContent=state.playing?"⏸ 暫停":"▶ 播放";});
+$("resetBtn").addEventListener("click",function(){state.t=0;render();});
+Array.prototype.forEach.call(document.querySelectorAll(".preset"),function(b){
+  b.addEventListener("click",function(){
+    var r=nRange(),off=state.mode==="osc"?-1:0;
+    setParams({n1:Math.max(r[0],+b.dataset.n1+off),
+               n2:Math.max(r[0],+b.dataset.n2+off),weight:+b.dataset.w});
+    state.t=0;render();});});
+syncLabels();render();
+if(typeof requestAnimationFrame==="function")requestAnimationFrame(loop);
+
+window.__app={state:state,energy:energy,psiEigen:psiEigen,hermite:hermite,
+  wavefunction:wavefunction,potential:potential,setMode:setMode,setParams:setParams,
+  render:render,advance:advance,L:L,OMEGA:OMEGA};
+</script>
+</body>
+</html>
